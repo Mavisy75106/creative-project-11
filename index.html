@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WiFi Signal Mapper — Inspired by RuView</title>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2035;
+    --wall: #2a2e3a;
+    --text: #e8eaf0;
+    --text-dim: #8892a4;
+    --primary: #00e5c7;
+    --primary-dim: rgba(0,229,199,0.15);
+    --disrupt: #ff6b35;
+    --disrupt-dim: rgba(255,107,53,0.12);
+    --accent: #7c6aef;
+    --accent-dim: rgba(124,106,239,0.12);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .header {
+    text-align: center;
+    padding: 2rem 1rem 1rem;
+    max-width: 700px;
+  }
+  .header h1 {
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.4rem;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header p {
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    line-height: 1.6;
+  }
+  .main-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    justify-content: center;
+    padding: 0 1rem 2rem;
+    max-width: 1200px;
+    width: 100%;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--wall);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--wall);
+    border-radius: 16px;
+    padding: 1.5rem;
+    min-width: 260px;
+    max-width: 320px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  }
+  .panel h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .panel h2 .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot-primary { background: var(--primary); }
+  .dot-disrupt { background: var(--disrupt); }
+  .dot-accent { background: var(--accent); }
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--wall);
+    border-radius: 10px;
+    background: var(--surface2);
+    color: var(--text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 0.6rem;
+    font-family: inherit;
+  }
+  .btn:hover {
+    border-color: var(--primary);
+    background: var(--primary-dim);
+  }
+  .btn.active {
+    border-color: var(--primary);
+    background: var(--primary-dim);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  .btn-danger {
+    border-color: rgba(255,107,53,0.3);
+  }
+  .btn-danger:hover {
+    border-color: var(--disrupt);
+    background: var(--disrupt-dim);
+  }
+  .legend {
+    margin-top: 1.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--wall);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--text-dim);
+  }
+  .legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .stat-box {
+    margin-top: 1rem;
+    padding: 1rem;
+    background: var(--surface2);
+    border-radius: 10px;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    margin-bottom: 0.4rem;
+  }
+  .stat-row .label { color: var(--text-dim); }
+  .stat-row .value { color: var(--primary); font-weight: 600; }
+  .stat-row .value.disrupt { color: var(--disrupt); }
+  .info-box {
+    margin-top: 1rem;
+    padding: 0.8rem;
+    background: var(--accent-dim);
+    border: 1px solid rgba(124,106,239,0.2);
+    border-radius: 10px;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+  .info-box strong { color: var(--accent); }
+  .tooltip {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--wall);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.78rem;
+    color: var(--text);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 100;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  .tooltip.visible { opacity: 1; }
+  .mode-toggle {
+    display: flex;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+  }
+  .mode-toggle .btn { flex: 1; margin-bottom: 0; }
+  @media (max-width: 768px) {
+    .main-container { flex-direction: column; align-items: center; }
+    .panel { min-width: unset; max-width: 95vw; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>WiFi Signal Mapper</h1>
+  <p>Inspired by <strong>RuView</strong> — see how WiFi signals propagate through a space, detect movement, and create spatial intelligence. Click to place routers and furniture.</p>
+</div>
+
+<div class="main-container">
+  <div class="canvas-wrap">
+    <canvas id="room" width="640" height="520"></canvas>
+  </div>
+
+  <div class="panel">
+    <h2><span class="dot dot-primary"></span> Place Objects</h2>
+    <button class="btn" data-tool="router" id="toolRouter">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2a10 10 0 0 1 10 10"/><path d="M12 7a5 5 0 0 1 5 5"/><path d="M7 12a2 2 0 0 1 2-2"/></svg>
+      WiFi Router
+    </button>
+    <button class="btn" data-tool="wall" id="toolWall">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+      Wall / Room
+    </button>
+    <button class="btn" data-tool="furniture" id="toolFurniture">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="8" width="14" height="12" rx="1"/></svg>
+      Furniture
+    </button>
+    <button class="btn" data-tool="person" id="toolPerson">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="3"/><path d="M12 9v6"/><path d="M8 12h8"/></svg>
+      Moving Person
+    </button>
+    <button class="btn btn-danger" data-action="reset" id="btnReset">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9"/><path d="M3 3v6h6"/></svg>
+      Clear All
+    </button>
+
+    <div class="mode-toggle">
+      <button class="btn active" data-view="heatmap" id="viewHeatmap">Heatmap</button>
+      <button class="btn" data-view="waves" id="viewWaves">Waves</button>
+      <button class="btn" data-view="raw" id="viewRaw">Raw Signal</button>
+    </div>
+
+    <div class="stat-box">
+      <div class="stat-row">
+        <span class="label">Routers</span>
+        <span class="value" id="statRouters">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="label">Objects</span>
+        <span class="value" id="statObjects">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="label">Signal Coverage</span>
+        <span class="value" id="statCoverage">0%</span>
+      </div>
+      <div class="stat-row">
+        <span class="label">Disruptions</span>
+        <span class="value disrupt" id="statDisruptions">0</span>
+      </div>
+    </div>
+
+    <div class="info-box">
+      <strong>How it works:</strong> WiFi signals spread in waves and get disrupted by walls and furniture. Move people around to see real-time signal interference patterns. Inspired by RuView's concept of using WiFi for spatial awareness.
+    </div>
+
+    <div class="legend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--primary)"></div>
+        Strong signal (high RSSI)
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--accent)"></div>
+        Moderate signal
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--disrupt)"></div>
+        Signal disruption zone
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--wall)"></div>
+        Obstacle (wall/furniture)
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const canvas = document.getElementById('room');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+// State
+let routers = [];
+let obstacles = []; // walls and furniture
+let people = [];
+let currentTool = null;
+let currentView = 'heatmap';
+let isDragging = false;
+let dragObj = null;
+let dragOffset = { x: 0, y: 0 };
+let mousePos = { x: 0, y: 0 };
+let animFrame = 0;
+let drawStartPos = null;
+
+// Constants
+const CELL_SIZE = 8;
+const CANVAS_W = 640;
+const CANVAS_H = 520;
+const MAX_ROUTER_RANGE = 180;
+
+// Resize canvas
+canvas.width = CANVAS_W;
+canvas.height = CANVAS_H;
+
+// Tool buttons
+document.querySelectorAll('[data-tool]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-tool]').forEach(b => b.classList.remove('active'));
+    currentTool = btn.dataset.tool;
+    btn.classList.add('active');
+  });
+});
+
+// View toggles
+document.querySelectorAll('[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+    currentView = btn.dataset.view;
+    btn.classList.add('active');
+  });
+});
+// Set initial active
+document.getElementById('viewHeatmap').classList.add('active');
+
+// Reset
+document.getElementById('btnReset').addEventListener('click', () => {
+  routers = [];
+  obstacles = [];
+  people = [];
+});
+
+// Canvas interactions
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * scaleX,
+    y: (clientY - rect.top) * scaleY
+  };
+}
+
+canvas.addEventListener('mousedown', e => {
+  const pos = getCanvasPos(e);
+  handlePointerDown(pos);
+});
+canvas.addEventListener('mousemove', e => {
+  const pos = getCanvasPos(e);
+  mousePos = pos;
+  handlePointerMove(pos);
+});
+canvas.addEventListener('mouseup', e => {
+  handlePointerUp();
+});
+canvas.addEventListener('mouseleave', () => {
+  handlePointerUp();
+  tooltip.classList.remove('visible');
+});
+
+// Touch events
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const pos = getCanvasPos(e);
+  handlePointerDown(pos);
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const pos = getCanvasPos(e);
+  mousePos = pos;
+  handlePointerMove(pos);
+}, { passive: false });
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  handlePointerUp();
+}, { passive: false });
+
+function handlePointerDown(pos) {
+  if (currentTool === 'wall') {
+    drawStartPos = { x: pos.x, y: pos.y };
+    isDragging = true;
+    return;
+  }
+
+  // Try to grab existing object
+  const grabbed = grabObject(pos);
+  if (grabbed) {
+    isDragging = true;
+    dragObj = grabbed;
+    dragOffset = { x: pos.x - grabbed.x, y: pos.y - grabbed.y };
+    return;
+  }
+
+  // Place new object
+  if (currentTool) {
+    if (currentTool === 'router') {
+      routers.push({ x: pos.x, y: pos.y });
+    } else if (currentTool === 'furniture') {
+      obstacles.push({ x: pos.x - 20, y: pos.y - 20, w: 40, h: 40, type: 'furniture' });
+    } else if (currentTool === 'person') {
+      people.push({
+        x: pos.x, y: pos.y,
+        vx: (Math.random() - 0.5) * 2,
+        vy: (Math.random() - 0.5) * 2,
+        radius: 8
+      });
+    }
+  }
+}
+
+function handlePointerMove(pos) {
+  // Wall drawing
+  if (isDragging && drawStartPos) {
+    // preview
+    return;
+  }
+
+  // Tooltip for hover
+  const hovered = getHoverInfo(pos);
+  if (hovered) {
+    tooltip.textContent = hovered;
+    tooltip.classList.add('visible');
+    tooltip.style.left = (mousePos.x / (canvas.width / canvas.getBoundingClientRect().width) + canvas.getBoundingClientRect().left) + 'px';
+    tooltip.style.top = (mousePos.y / (canvas.height / canvas.getBoundingClientRect().height) + canvas.getBoundingClientRect().top - 30) + 'px';
+  } else {
+    tooltip.classList.remove('visible');
+  }
+}
+
+function handlePointerUp() {
+  if (isDragging && drawStartPos) {
+    // Finalize wall
+    const x1 = Math.min(drawStartPos.x, mousePos.x);
+    const y1 = Math.min(drawStartPos.y, mousePos.y);
+    const x2 = Math.max(drawStartPos.x, mousePos.x);
+    const y2 = Math.max(drawStartPos.y, mousePos.y);
+    const w = x2 - x1;
+    const h = y2 - y1;
+    if (w > 10 && h > 10) {
+      obstacles.push({ x: x1, y: y1, w: w, h: h, type: 'wall' });
+    }
+    drawStartPos = null;
+  }
+  isDragging = false;
+  dragObj = null;
+}
+
+function grabObject(pos) {
+  // Check people first (they're on top)
+  for (let i = people.length - 1; i >= 0; i--) {
+    const p = people[i];
+    const dx = pos.x - p.x;
+    const dy = pos.y - p.y;
+    if (dx * dx + dy * dy < 225) return p;
+  }
+  // Check routers
+  for (let i = routers.length - 1; i >= 0; i--) {
+    const r = routers[i];
+    const dx = pos.x - r.x;
+    const dy = pos.y - r.y;
+    if (dx * dx + dy * dy < 400) return r;
+  }
+  return null;
+}
+
+function getHoverInfo(pos) {
+  for (const p of people) {
+    const dx = pos.x - p.x;
+    const dy = pos.y - p.y;
+    if (dx * dx + dy * dy < 100) return 'Person moving';
+  }
+  for (const r of routers) {
+    const dx = pos.x - r.x;
+    const dy = pos.y - r.y;
+    if (dx * dx + dy * dy < 200) return 'WiFi Router';
+  }
+  return null;
+}
+
+// Signal calculation
+function calcSignalAt(px, py) {
+  let maxSignal = 0;
+  let totalDisruption = 0;
+  let strongPoints = 0;
+  const totalPixels = (CANVAS_W / CELL_SIZE) * (CANVAS_H / CELL_SIZE);
+
+  for (let router of routers) {
+    const dx = px - router.x;
+    const dy = py - router.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist > MAX_ROUTER_RANGE) continue;
+
+    // Check obstacles between router and point
+    let blocked = false;
+    const steps = Math.floor(dist / 10);
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const cx = router.x + dx * t;
+      const cy = router.y + dy * t;
+      for (const obs of obstacles) {
+        if (cx > obs.x && cx < obs.x + obs.w && cy > obs.y && cy < obs.y + obs.h) {
+          blocked = true;
+          totalDisruption += obs.type === 'wall' ? 0.4 : 0.15;
+          break;
+        }
+      }
+      if (blocked) break;
+    }
+
+    let signal = Math.max(0, 1 - dist / MAX_ROUTER_RANGE);
+    if (blocked) signal *= 0.3;
+    maxSignal = Math.max(maxSignal, signal);
+    if (signal > 0.3) strongPoints++;
+  }
+
+  const coverage = (strongPoints / Math.max(1, totalPixels)) * 100;
+  return { signal: maxSignal, disruption: totalDisruption, coverage };
+}
+
+// Update people
+function updatePeople(dt) {
+  for (const p of people) {
+    // Random direction changes
+    if (Math.random() < 0.02) {
+      p.vx = (Math.random() - 0.5) * 2;
+      p.vy = (Math.random() - 0.5) * 2;
+    }
+    p.x += p.vx;
+    p.y += p.vy;
+    // Bounce
+    if (p.x < 10 || p.x > CANVAS_W - 10) p.vx *= -1;
+    if (p.y < 10 || p.y > CANVAS_H - 10) p.vy *= -1;
+    p.x = Math.max(10, Math.min(CANVAS_W - 10, p.x));
+    p.y = Math.max(10, Math.min(CANVAS_H - 10, p.y));
+  }
+}
+
+// Stats
+function updateStats() {
+  document.getElementById('statRouters').textContent = routers.length;
+  document.getElementById('statObjects').textContent = obstacles.length;
+
+  // Calculate coverage
+  let strongCells = 0;
+  let totalCells = 0;
+  let disruptionCount = 0;
+
+  for (let gx = 0; gx < CANVAS_W; gx += CELL_SIZE) {
+    for (let gy = 0; gy < CANVAS_H; gy += CELL_SIZE) {
+      totalCells++;
+      const s = calcSignalAt(gx, gy);
+      if (s.signal > 0.3) strongCells++;
+      if (s.disruption > 0.1) disruptionCount++;
+    }
+  }
+
+  document.getElementById('statCoverage').textContent = Math.round(strongCells / totalCells * 100) + '%';
+  document.getElementById('statDisruptions').textContent = disruptionCount;
+}
+
+// Drawing
+function draw(timestamp) {
+  animFrame = timestamp / 1000;
+  ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Background grid
+  ctx.strokeStyle = 'rgba(42,46,58,0.4)';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < CANVAS_W; x += CELL_SIZE * 4) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CANVAS_H);
+    ctx.stroke();
+  }
+  for (let y = 0; y < CANVAS_H; y += CELL_SIZE * 4) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(CANVAS_W, y);
+    ctx.stroke();
+  }
+
+  if (currentView === 'heatmap') {
+    drawHeatmap();
+  } else if (currentView === 'waves') {
+    drawWaves();
+  } else if (currentView === 'raw') {
+    drawRawSignal();
+  }
+
+  // Draw obstacles on top
+  for (const obs of obstacles) {
+    ctx.fillStyle = obs.type === 'wall' ? 'rgba(42,46,58,0.9)' : 'rgba(42,46,58,0.7)';
+    ctx.strokeStyle = 'rgba(100,110,130,0.5)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+    ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+  }
+
+  // Draw wall drawing preview
+  if (drawStartPos && isDragging) {
+    ctx.fillStyle = 'rgba(42,46,58,0.6)';
+    ctx.strokeStyle = 'rgba(100,110,130,0.8)';
+    ctx.lineWidth = 1;
+    const x = Math.min(drawStartPos.x, mousePos.x);
+    const y = Math.min(drawStartPos.y, mousePos.y);
+    const w = Math.abs(mousePos.x - drawStartPos.x);
+    const h = Math.abs(mousePos.y - drawStartPos.y);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  // Draw routers
+  for (const router of routers) {
+    // Outer glow
+    const grd = ctx.createRadialGradient(router.x, router.y, 0, router.x, router.y, 30);
+    grd.addColorStop(0, 'rgba(0,229,199,0.3)');
+    grd.addColorStop(1, 'rgba(0,229,199,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(router.x, router.y, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Router icon
+    ctx.fillStyle = '#00e5c7';
+    ctx.beginPath();
+    ctx.arc(router.x, router.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0a0e1a';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('WiFi', router.x, router.y);
+
+    // Range circle (dashed)
+    ctx.strokeStyle = 'rgba(0,229,199,0.2)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(router.x, router.y, MAX_ROUTER_RANGE, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Draw people
+  for (const p of people) {
+    // Disruption aura
+    const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 20);
+    grd.addColorStop(0, 'rgba(255,107,53,0.25)');
+    grd.addColorStop(1, 'rgba(255,107,53,0)');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Person dot
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  updateStats();
+  requestAnimationFrame(draw);
+}
+
+function drawHeatmap() {
+  const imgData = ctx.createImageData(CANVAS_W, CANVAS_H);
+  const data = imgData.data;
+
+  for (let x = 0; x < CANVAS_W; x += 2) {
+    for (let y = 0; y < CANVAS_H; y += 2) {
+      const sig = calcSignalAt(x, y);
+      const disruption = calcSignalAt(x + 1, y + 1).disruption;
+
+      let r, g, b;
+      if (sig > 0.6) {
+        // Strong signal: cyan
+        r = 0;
+        g = Math.floor(180 + sig * 75);
+        b = Math.floor(150 + sig * 49);
+      } else if (sig > 0.2) {
+        // Moderate: purple/teal
+        r = Math.floor(50 * (1 - sig));
+        g = Math.floor(100 * sig);
+        b = Math.floor(150 + sig * 89);
+      } else {
+        // Weak: dark
+        r = Math.floor(20 * sig);
+        g = Math.floor(30 * sig);
+        b = Math.floor(50 * sig);
+      }
+
+      // Apply disruption tint
+      if (disruption > 0.15) {
+        const t = Math.min(disruption, 1);
+        r = Math.floor(r * (1 - t) + 255 * t * 0.3);
+        g = Math.floor(g * (1 - t) + 100 * t);
+        b = Math.floor(b * (1 - t) + 50 * t);
+      }
+
+      for (let dx = 0; dx < 2; dx++) {
+        for (let dy = 0; dy < 2; dy++) {
+          const px = x + dx;
+          const py = y + dy;
+          if (px < CANVAS_W && py < CANVAS_H) {
+            const idx = (py * CANVAS_W + px) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 120;
+          }
+        }
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function drawWaves() {
+  // Draw expanding rings from each router
+  for (const router of routers) {
+    const numWaves = 6;
+    for (let i = 0; i < numWaves; i++) {
+      const phase = (animFrame * 0.5 + i / numWaves) % 1;
+      const radius = phase * MAX_ROUTER_RANGE;
+      const alpha = (1 - phase) * 0.6;
+
+      ctx.strokeStyle = `rgba(0,229,199,${alpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(router.x, router.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Overlay a subtle background
+  const bg = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
+  bg.addColorStop(0, 'rgba(10,14,26,0.7)');
+  bg.addColorStop(1, 'rgba(10,14,26,0.7)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+}
+
+function drawRawSignal() {
+  // Simple distance-based color for each pixel
+  const imgData = ctx.createImageData(CANVAS_W, CANVAS_H);
+  const data = imgData.data;
+
+  for (let x = 0; x < CANVAS_W; x += 3) {
+    for (let y = 0; y < CANVAS_H; y += 3) {
+      const sig = calcSignalAt(x, y);
+      const intensity = Math.floor(sig.signal * 255);
+
+      let r, g, b;
+      if (sig.signal > 0.5) {
+        // High signal: green-ish
+        r = Math.floor(intensity * 0.2);
+        g = intensity;
+        b = Math.floor(intensity * 0.4);
+      } else if (sig.signal > 0.15) {
+        // Medium: yellow-ish
+        r = intensity;
+        g = Math.floor(intensity * 0.8);
+        b = 0;
+      } else {
+        // Low: red-ish
+        r = Math.floor(intensity * 0.8);
+        g = Math.floor(intensity * 0.1);
+        b = 0;
+      }
+
+      for (let dx = 0; dx < 3; dx++) {
+        for (let dy = 0; dy < 3; dy++) {
+          const px = x + dx;
+          const py = y + dy;
+          if (px < CANVAS_W && py < CANVAS_H) {
+            const idx = (py * CANVAS_W + px) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+// Init with some demo routers
+routers.push({ x: 160, y: 160 });
+routers.push({ x: 480, y: 380 });
+
+// Init with some demo furniture
+obstacles.push({ x: 300, y: 220, w: 60, h: 40, type: 'furniture' });
+obstacles.push({ x: 120, y: 380, w: 50, h: 50, type: 'furniture' });
+
+// Init with a demo person
+people.push({
+  x: 300, y: 260,
+  vx: 1.2, vy: 0.8,
+  radius: 8
+});
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
